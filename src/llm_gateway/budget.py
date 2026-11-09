@@ -134,6 +134,20 @@ class BudgetLedger:
                 self.seconds_until_reset(team),
             )
 
+    def fits(self, team: str, usd: float, tokens: int) -> bool:
+        """Would a reservation of this size succeed right now? (No side effects.)"""
+        budget = self._budgets.get(team)
+        if budget is None:
+            return True
+        ledger = self._ledger(team)
+        if budget.hard_usd is not None and (
+            ledger.spent_usd + ledger.reserved_usd + usd > budget.hard_usd
+        ):
+            return False
+        return budget.hard_tokens is None or (
+            ledger.spent_tokens + ledger.reserved_tokens + tokens <= budget.hard_tokens
+        )
+
     def reserve(self, team: str, usd: float, tokens: int) -> Reservation:
         budget = self._budgets.get(team)
         ledger = self._ledger(team)

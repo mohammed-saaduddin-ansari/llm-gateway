@@ -236,20 +236,23 @@ class Gateway:
             raise GatewayError(400, "unsupported_parameter", "n > 1 is not supported")
 
         route = self.resolve_route(team, body.model)
+        requested_max = body.max_completion_tokens or body.max_tokens
         budget_state = self.budgets.state(team.name)
+        prompt_tokens_est = estimate_prompt_tokens(m.text() for m in body.messages)
         downgraded_from: str | None = None
-        if (
-            budget_state != "ok"
-            and team.budget is not None
-            and team.budget.on_soft_limit == "downgrade"
-            and route.downgrade_to is not None
-        ):
-            cheaper = self.config.route(route.downgrade_to)
-            if cheaper is not None and cheaper.tier in team.allowed_tiers:
-                self.metrics.downgrades.labels(team.name, route.alias, cheaper.alias).inc()
-                downgraded_from, route = route.alias, cheaper
+        if team.budget is not None and team.budget.on_soft_limit == "downgrade":
+            # Downgrade once past the soft limit, and also when the requested route's
+            # worst case no longer fits under the hard limit but a cheaper one might.
+            max_here = requested_max or route.max_tokens_default
+            worst = worst_case_usd(self.config, route, prompt_tokens_est, max_here)
+            squeezed = not self.budgets.fits(team.name, worst, prompt_tokens_est + max_here)
+            if (budget_state != "ok" or squeezed) and route.downgrade_to is not None:
+                cheaper = self.config.route(route.downgrade_to)
+                if cheaper is not None and cheaper.tier in team.allowed_tiers:
+                    self.metrics.downgrades.labels(team.name, route.alias, cheaper.alias).inc()
+                    downgraded_from, route = route.alias, cheaper
 
-        max_tokens = body.max_completion_tokens or body.max_tokens or route.max_tokens_default
+        max_tokens = requested_max or route.max_tokens_default
         if max_tokens > route.max_tokens_limit:
             raise GatewayError(
                 400,

@@ -63,7 +63,7 @@ teams:
   - name: ops
     api_key_sha256: ["c8c088909bd17d245dfbd0fe1c655937afc5562ffc81df4e818341e3fd25f9d1"]
     allowed_tiers: [economy, standard]
-    budget: { period: daily, soft_usd: 0.004, hard_usd: 0.012, on_soft_limit: downgrade }
+    budget: { period: daily, soft_usd: 0.003, hard_usd: 0.005, on_soft_limit: downgrade }
 
 resilience:
   max_attempts_per_target: 2

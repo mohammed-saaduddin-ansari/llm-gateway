@@ -40,16 +40,29 @@ async def test_soft_limit_downgrades_then_hard_limit_stops(harness: Harness) -> 
 
 
 async def test_worst_case_reservation_refuses_request_that_could_overshoot(
-    harness: Harness,
+    make_harness: MakeHarness,
 ) -> None:
-    # Nothing spent yet, but 1000 output tokens at the priciest fallback could cost
+    text = CONFIG.replace(", on_soft_limit: downgrade", "")  # this team only warns
+    h: Harness = make_harness(config=parse_config(text, env={}))
+    # Nothing spent yet, but 1000 output tokens at the priciest target could cost
     # more than the whole hard limit.
-    r = await harness.chat("tight", max_tokens=1000)
+    r = await h.chat("tight", max_tokens=1000)
     assert r.status_code == 429
     assert "lower max_tokens" in r.json()["error"]["message"]
-    assert harness.provider("primary").calls == 0
+    assert h.provider("primary").calls == 0
     # The same request with a smaller ceiling fits.
-    assert (await harness.chat("tight", max_tokens=50)).status_code == 200
+    assert (await h.chat("tight", max_tokens=50)).status_code == 200
+
+
+async def test_downgrade_team_is_moved_to_a_cheaper_route_when_worst_case_does_not_fit(
+    harness: Harness,
+) -> None:
+    r = await harness.chat("tight", max_tokens=1000)
+    assert r.status_code == 200
+    assert r.headers["x-gateway-downgraded-from"] == "chat"
+    assert r.headers["x-gateway-route"] == "chat-cheap"
+    labels = {"team": "tight", "from_route": "chat", "to_route": "chat-cheap"}
+    assert harness.metric("llm_gateway_budget_downgrades_total", labels) == 1
 
 
 async def test_concurrent_requests_cannot_overshoot_hard_limit(make_harness: MakeHarness) -> None:
