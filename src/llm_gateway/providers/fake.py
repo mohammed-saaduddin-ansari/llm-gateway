@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncGenerator, Iterable
 
 from llm_gateway.config import ErrorMode
 from llm_gateway.providers.base import (
@@ -99,7 +99,7 @@ class FakeProvider:
         text, finish, usage = self._shape(request)
         return ProviderResponse(text=text, finish_reason=finish, usage=usage, model=request.model)
 
-    async def stream(self, request: ProviderRequest) -> AsyncIterator[StreamChunk]:
+    async def stream(self, request: ProviderRequest) -> AsyncGenerator[StreamChunk, None]:
         self.requests.append(request)
         if self.latency_s:
             await asyncio.sleep(self.latency_s)

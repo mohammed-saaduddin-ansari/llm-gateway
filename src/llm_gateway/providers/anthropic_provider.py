@@ -17,7 +17,7 @@ Translation notes:
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from typing import Any
 
 import anthropic
@@ -156,7 +156,7 @@ class AnthropicProvider:
             dropped_params=dropped,
         )
 
-    async def stream(self, request: ProviderRequest) -> AsyncIterator[StreamChunk]:
+    async def stream(self, request: ProviderRequest) -> AsyncGenerator[StreamChunk, None]:
         params, dropped = build_params(request)
         manager: Any
         if self._use_fallback(request.model):

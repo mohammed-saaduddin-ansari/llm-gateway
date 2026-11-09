@@ -16,7 +16,7 @@ because the retry/fallback loop only needs to know what to do next:
 from __future__ import annotations
 
 import enum
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -117,7 +117,7 @@ class Provider(Protocol):
 
     async def complete(self, request: ProviderRequest) -> ProviderResponse: ...
 
-    def stream(self, request: ProviderRequest) -> AsyncIterator[StreamChunk]:
+    def stream(self, request: ProviderRequest) -> AsyncGenerator[StreamChunk, None]:
         """An async generator: zero or more ``TextDelta`` then exactly one ``StreamEnd``.
 
         Raises ``ProviderError``. The caller enforces timeouts and may close the

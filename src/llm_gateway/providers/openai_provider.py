@@ -11,7 +11,7 @@ owns retries and fallback.
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from typing import Any
 
 import openai
@@ -107,7 +107,7 @@ class OpenAIProvider:
             model=response.model,
         )
 
-    async def stream(self, request: ProviderRequest) -> AsyncIterator[StreamChunk]:
+    async def stream(self, request: ProviderRequest) -> AsyncGenerator[StreamChunk, None]:
         params = build_params(request)
         params["stream"] = True
         params["stream_options"] = {"include_usage": True}
