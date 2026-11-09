@@ -1,0 +1,82 @@
+# Offline configuration: fake providers only, no API keys, no network.
+# Used by `make demo`, `make run` and docker compose. The demo API keys below
+# are public and only exist to make the demo work; never reuse them.
+#
+#   gw-demo-search  -> team "search"
+#   gw-demo-batch   -> team "batch"
+#   gw-demo-ops     -> team "ops" (tiny budget, to show soft and hard limits)
+
+providers:
+  fake-a:
+    type: fake
+  fake-b:
+    type: fake
+  # Always returns 503: routes that start here exercise retry, fallback and the breaker.
+  fake-down:
+    type: fake
+    fail_with: server_error
+
+# USD per million tokens. These are made-up numbers for the fake models.
+pricing:
+  fake-a:
+    fake-small: { input_per_mtok: 1.00, output_per_mtok: 4.00 }
+    fake-large: { input_per_mtok: 10.00, output_per_mtok: 40.00 }
+  fake-b:
+    fake-small: { input_per_mtok: 1.00, output_per_mtok: 4.00 }
+  fake-down:
+    fake-large: { input_per_mtok: 10.00, output_per_mtok: 40.00 }
+
+routes:
+  - alias: chat-economy
+    tier: economy
+    targets:
+      - { provider: fake-a, model: fake-small }
+      - { provider: fake-b, model: fake-small }
+    max_tokens_default: 256
+    max_tokens_limit: 2048
+  - alias: chat-standard
+    tier: standard
+    targets:
+      - { provider: fake-a, model: fake-large }
+      - { provider: fake-b, model: fake-small }
+    max_tokens_default: 512
+    downgrade_to: chat-economy
+  # Primary is down on purpose: every request falls back to fake-a.
+  - alias: chat-flaky
+    tier: standard
+    targets:
+      - { provider: fake-down, model: fake-large }
+      - { provider: fake-a, model: fake-large }
+    max_tokens_default: 512
+    deadline_s: 10
+
+teams:
+  - name: search
+    api_key_sha256: ["a8ade577b9d1a9d028a5e412e37b6b0657da3a88c143bd5717051d70230d9741"]
+    allowed_tiers: [economy, standard]
+    budget: { period: monthly, soft_usd: 5.0, hard_usd: 10.0 }
+  - name: batch
+    api_key_sha256: ["70b087cc253018c161244ec263c839c87680ec7279d256abfa458a07f06cbd68"]
+    allowed_tiers: [economy]
+    redact_outbound: true
+    budget: { period: daily, hard_tokens: 200000 }
+  - name: ops
+    api_key_sha256: ["c8c088909bd17d245dfbd0fe1c655937afc5562ffc81df4e818341e3fd25f9d1"]
+    allowed_tiers: [economy, standard]
+    budget: { period: daily, soft_usd: 0.004, hard_usd: 0.012, on_soft_limit: downgrade }
+
+resilience:
+  max_attempts_per_target: 2
+  backoff_base_s: 0.05
+  backoff_cap_s: 0.5
+  breaker: { failure_threshold: 4, reset_timeout_s: 15 }
+
+cache:
+  enabled: true
+  ttl_s: 300
+  max_entries: 1000
+  scope: team
+
+logging:
+  bodies: redacted
+  body_max_chars: 200

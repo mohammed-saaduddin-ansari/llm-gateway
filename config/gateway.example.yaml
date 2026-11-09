@@ -1,0 +1,88 @@
+# Example production-shaped configuration for Claude via the Anthropic API.
+#
+# Credentials: the anthropic SDK reads ANTHROPIC_API_KEY (or another credential
+# source it supports) from the environment. Nothing secret goes in this file.
+# Team keys are stored as SHA-256 digests; create one with
+#   llm-gateway new-key        (prints a key and its digest)
+#
+# Model ids can be overridden per environment. Every model a route can reach
+# must have a pricing entry, or the gateway refuses to start.
+
+providers:
+  anthropic:
+    type: anthropic
+    timeout_s: 60
+    # Server-side refusal fallback for models that support it; "off" to disable.
+    refusal_fallback: default
+  # Optional: any OpenAI-compatible endpoint. Needs `pip install 'llm-gateway[openai]'`.
+  # openai:
+  #   type: openai
+  #   api_key_env: OPENAI_API_KEY
+  #   base_url: https://api.openai.com/v1
+  #   timeout_s: 60
+
+# USD per million tokens, copied from Anthropic's published price list
+# (as listed on 2026-10-06). Prices change: check them before relying on the
+# budget numbers. Tiered or long-context pricing is not modelled.
+pricing:
+  anthropic:
+    claude-opus-5-5: { input_per_mtok: 4.00, output_per_mtok: 20.00, cache_read_per_mtok: 0.20 }
+    claude-sonnet-5-5: { input_per_mtok: 2.00, output_per_mtok: 10.00, cache_read_per_mtok: 0.20 }
+    claude-haiku-5-5: { input_per_mtok: 0.10, output_per_mtok: 0.50 }
+  # openai:
+  #   <model-id>: { input_per_mtok: <from your price list>, output_per_mtok: <...> }
+
+routes:
+  - alias: chat-premium
+    tier: premium
+    targets:
+      - { provider: anthropic, model: "${PREMIUM_MODEL:-claude-opus-5-5}" }
+      - { provider: anthropic, model: "${STANDARD_MODEL:-claude-sonnet-5-5}" }
+    effort: medium
+    max_tokens_default: 4096
+    max_tokens_limit: 32000
+    deadline_s: 120
+    downgrade_to: chat-standard
+  - alias: chat-standard
+    tier: standard
+    targets:
+      - { provider: anthropic, model: "${STANDARD_MODEL:-claude-sonnet-5-5}" }
+      - { provider: anthropic, model: "${ECONOMY_MODEL:-claude-haiku-5-5}" }
+    max_tokens_default: 2048
+    max_tokens_limit: 16000
+    deadline_s: 90
+    downgrade_to: chat-economy
+  - alias: chat-economy
+    tier: economy
+    targets:
+      - { provider: anthropic, model: "${ECONOMY_MODEL:-claude-haiku-5-5}" }
+    effort: low
+    max_tokens_default: 1024
+    max_tokens_limit: 8192
+    deadline_s: 60
+
+teams:
+  - name: search
+    api_key_sha256: ["${TEAM_SEARCH_KEY_SHA256}"]
+    allowed_tiers: [economy, standard]
+    budget: { period: monthly, soft_usd: 400, hard_usd: 500, on_soft_limit: downgrade }
+  - name: research
+    api_key_sha256: ["${TEAM_RESEARCH_KEY_SHA256}"]
+    allowed_tiers: [economy, standard, premium]
+    redact_outbound: true
+    budget: { period: monthly, soft_usd: 1500, hard_usd: 2000 }
+
+resilience:
+  max_attempts_per_target: 2
+  backoff_base_s: 0.5
+  backoff_cap_s: 8
+  breaker: { failure_threshold: 5, reset_timeout_s: 30 }
+
+cache:
+  enabled: true
+  ttl_s: 600
+  max_entries: 5000
+  scope: team
+
+logging:
+  bodies: none
